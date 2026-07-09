@@ -292,11 +292,10 @@ function updateCalculations(params) {
   setText("calcVrms", vRms.toFixed(1) + " V");
   setText("calcPeriod", (period * 1000).toFixed(2) + " ms");
   setText("calcOmega", omega.toFixed(1) + " rad/s");
-  setText("calcFreq", frequency + " Hz");
 }
 
 // ============================================
-// QUIZ SYSTEM
+// QUIZ SYSTEM - Instant Feedback
 // ============================================
 const quizQuestions = [
   {
@@ -412,10 +411,12 @@ const quizQuestions = [
 
 let currentQuestion = 0;
 let userAnswers = [];
+let answeredQuestions = [];
 let quizSubmitted = false;
 
 function initQuiz() {
   userAnswers = new Array(quizQuestions.length).fill(-1);
+  answeredQuestions = new Array(quizQuestions.length).fill(false);
   renderQuizQuestion();
   updateQuizProgress();
 
@@ -435,7 +436,6 @@ function initQuiz() {
     }
   });
 
-  document.getElementById("submitQuiz")?.addEventListener("click", submitQuiz);
   document.getElementById("retryQuiz")?.addEventListener("click", retryQuiz);
 }
 
@@ -444,12 +444,18 @@ function renderQuizQuestion() {
   if (!container) return;
 
   const q = quizQuestions[currentQuestion];
+  const isAnswered = answeredQuestions[currentQuestion];
+  const selectedIdx = userAnswers[currentQuestion];
+  const isCorrect = selectedIdx === q.correct;
 
   container.innerHTML = `
     <div class="mb-4">
       <span class="chip" style="background: var(--primary-fixed); color: var(--primary);">
         Soal ${currentQuestion + 1} dari ${quizQuestions.length}
       </span>
+      ${isAnswered ? `<span class="chip ml-2" style="background: ${isCorrect ? 'var(--success-light)' : 'var(--error-container)'}; color: ${isCorrect ? 'var(--success)' : 'var(--error)'};">
+        ${isCorrect ? '✅ Benar' : '❌ Salah'}
+      </span>` : ''}
     </div>
     <h4 style="font-family: 'Montserrat', sans-serif; font-weight: 600; font-size: 1.125rem; color: var(--on-surface); margin-bottom: 1.25rem; line-height: 1.6;">
       ${q.question}
@@ -458,17 +464,21 @@ function renderQuizQuestion() {
       ${q.options
         .map(
           (opt, idx) => `
-        <div class="quiz-option ${userAnswers[currentQuestion] === idx ? "selected" : ""} ${quizSubmitted ? (idx === q.correct ? "correct" : userAnswers[currentQuestion] === idx ? "incorrect" : "") : ""}"
-             onclick="${quizSubmitted ? "" : `selectOption(${idx})`}"
-             id="option-${idx}">
+        <div class="quiz-option ${isAnswered ? (idx === q.correct ? "correct" : selectedIdx === idx ? "incorrect" : "") : selectedIdx === idx ? "selected" : ""}"
+             onclick="${isAnswered ? '' : `selectOption(${idx})`}"
+             id="option-${idx}"
+             style="${isAnswered ? 'cursor: default;' : ''}">
           <div style="display: flex; align-items: center; gap: 0.75rem;">
             <span style="display: flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 50%; font-weight: 700; font-size: 0.875rem; font-family: 'Fira Code', monospace;
-              ${userAnswers[currentQuestion] === idx ? "background: var(--primary-container); color: white;" : "background: var(--surface-container); color: var(--on-surface-variant);"}
-              ${quizSubmitted && idx === q.correct ? "background: var(--success); color: white;" : ""}
-              ${quizSubmitted && userAnswers[currentQuestion] === idx && idx !== q.correct ? "background: var(--error); color: white;" : ""}">
+              ${isAnswered && idx === q.correct ? "background: var(--success); color: white;" : ""}
+              ${isAnswered && selectedIdx === idx && idx !== q.correct ? "background: var(--error); color: white;" : ""}
+              ${!isAnswered && selectedIdx === idx ? "background: var(--primary-container); color: white;" : ""}
+              ${!isAnswered || (selectedIdx !== idx && idx !== q.correct) ? "background: var(--surface-container); color: var(--on-surface-variant);" : ""}">
               ${String.fromCharCode(65 + idx)}
             </span>
             <span style="font-family: 'Inter', sans-serif; font-size: 0.9375rem; color: var(--on-surface);">${opt}</span>
+            ${isAnswered && idx === q.correct ? '<span style="margin-left: auto;">✅</span>' : ''}
+            ${isAnswered && selectedIdx === idx && idx !== q.correct ? '<span style="margin-left: auto;">❌</span>' : ''}
           </div>
         </div>
       `,
@@ -476,11 +486,11 @@ function renderQuizQuestion() {
         .join("")}
     </div>
     ${
-      quizSubmitted
+      isAnswered
         ? `
-      <div style="margin-top: 1rem; padding: 1rem; border-radius: 0.5rem; background: ${userAnswers[currentQuestion] === q.correct ? "var(--success-light)" : "var(--warning-light)"}; border-left: 4px solid ${userAnswers[currentQuestion] === q.correct ? "var(--success)" : "var(--warning)"};">
+      <div style="margin-top: 1rem; padding: 1rem; border-radius: 0.5rem; background: ${isCorrect ? "var(--success-light)" : "var(--error-container)"}; border-left: 4px solid ${isCorrect ? "var(--success)" : "var(--error)"};">
         <p style="font-family: 'Inter', sans-serif; font-size: 0.875rem; color: var(--on-surface); line-height: 1.6;">
-          <strong>${userAnswers[currentQuestion] === q.correct ? "✅ Benar!" : "❌ Kurang Tepat."}</strong><br>
+          <strong>${isCorrect ? "✅ Benar!" : "❌ Kurang Tepat."}</strong><br>
           ${q.explanation}
         </p>
       </div>
@@ -492,30 +502,32 @@ function renderQuizQuestion() {
   // Update button states
   const prevBtn = document.getElementById("prevBtn");
   const nextBtn = document.getElementById("nextBtn");
-  const submitBtn = document.getElementById("submitQuiz");
 
   if (prevBtn) prevBtn.disabled = currentQuestion === 0;
   if (nextBtn) nextBtn.disabled = currentQuestion === quizQuestions.length - 1;
-
-  // Show submit button only when all questions answered
-  if (submitBtn) {
-    const allAnswered = userAnswers.every((a) => a !== -1);
-    submitBtn.style.display =
-      allAnswered && !quizSubmitted ? "inline-flex" : "none";
-  }
 }
 
 window.selectOption = function (idx) {
+  if (answeredQuestions[currentQuestion]) return; // Already answered this question
   if (quizSubmitted) return;
+
+  // Set answer and mark as revealed immediately
   userAnswers[currentQuestion] = idx;
+  answeredQuestions[currentQuestion] = true;
   renderQuizQuestion();
   updateQuizProgress();
+
+  // If all questions answered, show result after a brief delay
+  const allAnswered = answeredQuestions.every((a) => a);
+  if (allAnswered) {
+    setTimeout(() => submitQuiz(), 500);
+  }
 };
 
 function updateQuizProgress() {
   const progressBar = document.getElementById("quizProgressBar");
   const progressText = document.getElementById("quizProgressText");
-  const answered = userAnswers.filter((a) => a !== -1).length;
+  const answered = answeredQuestions.filter((a) => a).length;
   const total = quizQuestions.length;
   const pct = (answered / total) * 100;
 
@@ -525,7 +537,9 @@ function updateQuizProgress() {
 }
 
 function submitQuiz() {
+  if (quizSubmitted) return;
   quizSubmitted = true;
+
   let score = 0;
   quizQuestions.forEach((q, i) => {
     if (userAnswers[i] === q.correct) score++;
@@ -569,7 +583,8 @@ function submitQuiz() {
   }
 
   document.getElementById("retryQuiz").style.display = "inline-flex";
-  document.getElementById("submitQuiz").style.display = "none";
+  document.getElementById("nextBtn").style.display = "none";
+  document.getElementById("prevBtn").style.display = "none";
   renderQuizQuestion();
 }
 
@@ -577,9 +592,16 @@ function retryQuiz() {
   quizSubmitted = false;
   currentQuestion = 0;
   userAnswers = new Array(quizQuestions.length).fill(-1);
-  document.getElementById("quizResult").style.display = "none";
-  document.getElementById("quizResult").innerHTML = "";
+  answeredQuestions = new Array(quizQuestions.length).fill(false);
+
+  const resultPanel = document.getElementById("quizResult");
+  if (resultPanel) {
+    resultPanel.style.display = "none";
+    resultPanel.innerHTML = "";
+  }
   document.getElementById("retryQuiz").style.display = "none";
+  document.getElementById("nextBtn").style.display = "inline-flex";
+  document.getElementById("prevBtn").style.display = "inline-flex";
   renderQuizQuestion();
   updateQuizProgress();
 }
